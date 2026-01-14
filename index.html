@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sonic Tiles: 10 Levels of Hell</title>
+    <style>
+        body { background: #050505; color: white; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; margin: 0; overflow: hidden; }
+        #game-container { position: relative; width: 360px; height: 620px; background: #000; border: 4px solid #1a1a1a; overflow: hidden; margin-top: 10px; }
+        
+        .lane-container { display: flex; width: 100%; height: 100%; position: absolute; }
+        .lane { flex: 1; border-right: 1px solid #111; position: relative; }
+        
+        .tile { 
+            position: absolute; width: 100%; height: 70px; 
+            background: #00ffcc; 
+            box-shadow: 0 0 20px #00ffcc;
+            border-bottom: 4px solid #008877;
+        }
+
+        .target-line { position: absolute; bottom: 85px; width: 100%; height: 2px; background: rgba(255, 255, 255, 0.3); z-index: 2; }
+
+        #score-board { font-size: 40px; font-weight: bold; color: #00ffcc; margin-top: 10px; text-shadow: 0 0 10px #00ffcc; }
+        
+        /* Menu Styling */
+        #menu { 
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%); 
+            background: rgba(0,0,0,0.95); padding: 20px; border-radius: 5px; 
+            text-align: center; z-index: 100; border: 2px solid #00ffcc; width: 300px;
+            max-height: 580px; overflow-y: auto;
+        }
+        
+        .level-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        
+        button { 
+            background: #111; border: 1px solid #00ffcc; padding: 10px; 
+            cursor: pointer; font-weight: bold; border-radius: 3px; 
+            color: #00ffcc; font-size: 12px; transition: 0.1s;
+        }
+        button:not(:disabled):hover { background: #00ffcc; color: #000; }
+        button:disabled { border-color: #333; color: #333; cursor: not-allowed; opacity: 0.5; }
+        
+        .key-guide { position: absolute; bottom: 0; width: 100%; height: 75px; display: flex; background: #000; border-top: 2px solid #333; }
+        .key-label { flex: 1; display: flex; justify-content: center; align-items: center; font-size: 20px; color: #444; }
+        .unlock-msg { font-size: 10px; color: #00ffcc; display: block; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">0</div>
+
+    <div id="game-container">
+        <div class="target-line"></div>
+        <div id="menu">
+            <h2 style="color: #00ffcc; margin: 0 0 10px 0;">SONIC TILES</h2>
+            <div id="msg" class="unlock-msg">Beat Level 1 to Unlock Level 2</div>
+            
+            <div class="level-grid" id="btn-container">
+                </div>
+            <p style="color: #444; font-size: 10px; margin-top: 15px;">ESC: MAIN MENU | ARROWS: PLAY</p>
+        </div>
+
+        <div class="lane-container">
+            <div class="lane"></div><div class="lane"></div><div class="lane"></div><div class="lane"></div>
+        </div>
+
+        <div class="key-guide">
+            <div class="key-label">←</div><div class="key-label">↑</div><div class="key-label">↓</div><div class="key-label">→</div>
+        </div>
+    </div>
+
+    <script>
+        const lanes = document.querySelectorAll('.lane');
+        const scoreBoard = document.getElementById('score-board');
+        const menu = document.getElementById('menu');
+        const msg = document.getElementById('msg');
+        const btnContainer = document.getElementById('btn-container');
+        
+        let score = 0, gameActive = false, speed = 5, spawnRate = 600, currentTarget = 100, currentLevel = 1;
+        let tiles = [], spawnTimer;
+        let unlockedLevels = 1; // Tracks progress
+
+        // Level Config: [Speed, SpawnRate, TargetScore]
+        const levels = [
+            [6, 600, 100],  // Lvl 1
+            [8, 500, 200],  // Lvl 2
+            [10, 450, 250], // Lvl 3
+            [12, 400, 300], // Lvl 4
+            [14, 350, 350], // Lvl 5
+            [16, 300, 400], // Lvl 6
+            [18, 260, 450], // Lvl 7
+            [20, 220, 500], // Lvl 8
+            [22, 190, 550], // Lvl 9
+            [25, 160, 600]  // Lvl 10 (God Mode)
+        ];
+
+        function createMenu() {
+            btnContainer.innerHTML = '';
+            levels.forEach((lvl, index) => {
+                const btn = document.createElement('button');
+                const lvlNum = index + 1;
+                btn.innerHTML = `LVL ${lvlNum}<br><small>${lvl[2]} pts</small>`;
+                btn.disabled = lvlNum > unlockedLevels;
+                btn.onclick = () => startGame(lvl[0], lvl[1], lvl[2], lvlNum);
+                btnContainer.appendChild(btn);
+            });
+        }
+
+        function startGame(lvlSpeed, rate, target, lvlNum) {
+            score = 0; speed = lvlSpeed; spawnRate = rate; currentTarget = target; currentLevel = lvlNum;
+            scoreBoard.innerText = "0";
+            menu.style.display = 'none';
+            gameActive = true;
+            tiles.forEach(t => t.el.remove());
+            tiles = [];
+            spawnTile();
+        }
+
+        function spawnTile() {
+            if (!gameActive) return;
+            if (tiles.length < 2) {
+                const laneIdx = Math.floor(Math.random() * 4);
+                const last = tiles[tiles.length - 1];
+                if (!last || last.y > 140) {
+                    const el = document.createElement('div');
+                    el.className = 'tile';
+                    el.style.top = '-80px';
+                    lanes[laneIdx].appendChild(el);
+                    tiles.push({ el, lane: laneIdx, y: -80 });
+                }
+            }
+            spawnTimer = setTimeout(spawnTile, spawnRate);
+        }
+
+        function gameLoop() {
+            if (gameActive) {
+                for (let i = tiles.length - 1; i >= 0; i--) {
+                    let t = tiles[i];
+                    t.y += speed;
+                    t.el.style.top = t.y + 'px';
+                    if (t.y > 540) endGame("FAILED: MISSED TILE");
+                }
+                if (score >= currentTarget) {
+                    if (currentLevel === unlockedLevels) unlockedLevels++;
+                    endGame(`LVL ${currentLevel} CLEAR!`, true);
+                }
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === "Escape") endGame("MENU");
+            if (!gameActive) return;
+            const lane = {'ArrowLeft': 0, 'ArrowUp': 1, 'ArrowDown': 2, 'ArrowRight': 3}[e.key];
+            if (lane !== undefined) {
+                const hitIdx = tiles.findIndex(t => t.lane === lane && t.y > 340 && t.y < 540);
+                if (hitIdx !== -1) {
+                    score += 10;
+                    scoreBoard.innerText = score;
+                    tiles[hitIdx].el.remove();
+                    tiles.splice(hitIdx, 1);
+                } else {
+                    endGame("FAILED: MISCLICK");
+                }
+            }
+        });
+
+        function endGame(text, win = false) {
+            gameActive = false;
+            clearTimeout(spawnTimer);
+            menu.style.display = 'block';
+            msg.innerText = text;
+            msg.style.color = win ? "#00ffcc" : "#ff4444";
+            createMenu();
+        }
+
+        createMenu();
+        gameLoop();
+    </script>
+</body>
+</html>
